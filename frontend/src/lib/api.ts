@@ -60,7 +60,7 @@ export type GDPS = {
 
 export const useInterval = (callback: ()=>void, delay: number) => {
 
-    const savedCallback = useRef<typeof callback>()
+    const savedCallback = useRef<typeof callback>(callback)
 
     useEffect(() => {
         savedCallback.current = callback
