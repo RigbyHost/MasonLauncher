@@ -10,8 +10,8 @@ export function ListServers() {
   return window['go']['main']['App']['ListServers']();
 }
 
-export function Patch(arg1, arg2, arg3) {
-  return window['go']['main']['App']['Patch'](arg1, arg2, arg3);
+export function PatchGDPS(arg1) {
+  return window['go']['main']['App']['PatchGDPS'](arg1);
 }
 
 export function Read() {

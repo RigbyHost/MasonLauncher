@@ -2,7 +2,8 @@ build/bin
 node_modules
 frontend/dist
 _legacy/fyne-cross
-
+Geometry Dash.app
+Geometry Dash *.app
 .idea
 .DS_Store
 *.zip

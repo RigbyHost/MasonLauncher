@@ -16,7 +16,6 @@ var assets embed.FS
 var GDPS_ID string
 
 func init() {
-	PrepareLauncher()
 	flag.StringVar(&GDPS_ID, "gdps", "", "GDPS ID to launch or install")
 }
 

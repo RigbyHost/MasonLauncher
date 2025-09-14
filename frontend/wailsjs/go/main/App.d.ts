@@ -5,7 +5,7 @@ export function DoINeedToInstall():Promise<string>;
 
 export function ListServers():Promise<Array<string>>;
 
-export function Patch(arg1:string,arg2:string,arg3:string):Promise<string>;
+export function PatchGDPS(arg1:string):Promise<string>;
 
 export function Read():Promise<string>;
 

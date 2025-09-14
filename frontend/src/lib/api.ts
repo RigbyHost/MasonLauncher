@@ -1,7 +1,7 @@
 import axios from "axios";
 import {useEffect, useRef} from "react";
 
-const API_URL = "https://api.fruitspace.one/v2/"
+const API_URL = "http://localhost:1997/v1/"
 
 const api = axios.create({
     baseURL: API_URL,
@@ -12,8 +12,8 @@ export const gdps_top = async (page = 0) => {
     return data
 }
 export const gdps_get = async (srvid: string): Promise<GDPS | null> => {
-    const {data} = await api.get<GDPS>(`fetch/gd/info/${srvid}`)
-    return data.srvid ? data: null
+    const {data} = await api.get<GDPS>(`gdps/manage/${srvid}/fetch`)
+    return data.server.srvid ? data: null
 }
 
 export const gdps_repatch = async (srvid: string): Promise<Repatch> => {
@@ -33,27 +33,15 @@ export type Repatch = {
 
 
 export type GDPS = {
-    srvid: string,
-    plan: number,
-    srv_name: string,
-    owner_id: string,
-    user_count: number,
-    level_count: number,
-    client_android_url: string,
-    client_ios_url: string,
-    client_windows_url: string,
-    client_macoa_url: string,
-    icon: string,
-    description: string,
-    text_align: number,
-    discord: string,
-    vk: string,
-    version: "2.2" | "2.1" | "2.0" | "1.9",
-    is_custom_textures: boolean,
-    downloadpage_style: {
-        accent: string,
-        bg: string,
-        variant: string
+    success: boolean,
+    server: {
+        srvid: string,
+        srvName: string,
+        description: string,
+        icon: string,
+        userCount: number,
+        levelCount: number,
+        textAlign: string
     }
 }
 
