@@ -39,15 +39,22 @@ function extractSrvid(input: string): string {
     }
 }
 
-const getServers = async (serverList: string[]) => {
+type ServerInfoMap = Record<string, GDPS | undefined>
+
+const getServers = async (serverList: string[]): Promise<ServerInfoMap> => {
     const res = await Promise.all(serverList.map(id => gdps_get(id)))
-    return (res.filter(Boolean) as GDPS[])
+    return res.reduce<ServerInfoMap>((acc, item) => {
+        if (item?.server?.srvid) {
+            acc[item.server.srvid] = item
+        }
+        return acc
+    }, {})
 }
 
 function App() {
     const [srv, setSrv] = useState<GDPS>()
     const [serverList, setServerList] = useState<string[]>([])
-    const [serversInfo, setServersinfo] = useState<GDPS[]>([])
+    const [serversInfo, setServersinfo] = useState<ServerInfoMap>({})
     const [lockedState, setLockedState] = useState<boolean>(false)
     const [srvid, setSrvid] = useState<string>("")
     const [srvidToInstall, setSrvidToInstall] = useState<string>("")
@@ -55,18 +62,45 @@ function App() {
     const [patchResult, setPatchResult] = useState<string>("")
 
     useEffect(() => {
-        ListServers().then(v => {
-            setServerList(v || [])
-            if (!srvid && v?.length) setSrvid(v[0])
-            if (v?.length) getServers(v).then(v2 => setServersinfo(v2))
-        })
+        ListServers()
+            .then(v => {
+                const list = v || []
+                setServerList(list)
+                if (list.length) {
+                    setSrvid(prev => prev || list[0])
+                }
+            })
+            .catch(err => {
+                console.error("Failed to load server list", err)
+            })
     }, [])
 
     useEffect(() => {
-        if (serverList.length) {
-            getServers(serverList).then(v => setServersinfo(v))
-        } else {
-            setServersinfo([])
+        if (!serverList.length) {
+            setServersinfo({})
+            return
+        }
+
+        let cancelled = false
+
+        getServers(serverList)
+            .then(map => {
+                if (!cancelled) {
+                    setServersinfo(prev => {
+                        const next: ServerInfoMap = {}
+                        serverList.forEach(id => {
+                            next[id] = map[id] ?? prev[id]
+                        })
+                        return next
+                    })
+                }
+            })
+            .catch(err => {
+                console.error("Failed to load server info", err)
+            })
+
+        return () => {
+            cancelled = true
         }
     }, [serverList])
 
@@ -98,7 +132,11 @@ function App() {
             }
 
             // Добавим в список, если ещё нет
-            setServerList(prev => prev.includes(id) ? prev : [...prev, id])
+            setServerList(prev => prev.includes(id) ? prev : [id, ...prev])
+            setServersinfo(prev => ({
+                ...prev,
+                [id]: data
+            }))
 
             // Выбираем установленный сервер
             setSrv(data)
@@ -107,6 +145,15 @@ function App() {
             const v = await PatchGDPS(`https://gdps.rigby.host/0001/db////`)
             setPatchResult(v)
             alert("GDPS патчинг завершен!\n" + v)
+
+            try {
+                const refreshed = await ListServers()
+                if (refreshed?.length) {
+                    setServerList(refreshed)
+                }
+            } catch (refreshErr) {
+                console.error("Failed to refresh server list", refreshErr)
+            }
 
             setPatchDialogOpen(false)
             setSrvidToInstall("")
@@ -127,26 +174,52 @@ function App() {
                         <SidebarContent>
                             <p className="mx-auto text-gray-300 text-sm mt-[10vh]">Установленные серверы</p>
                             <div className="flex flex-col gap-4 overflow-y-scroll no-scrollbar">
-                                {serversInfo.map(s => {
+                                {serverList.length === 0 && (
+                                    <p className="text-center text-sm text-slate-300 py-6">Нет установленных серверов</p>
+                                )}
+                                {serverList.map(id => {
+                                    const info = serversInfo[id]
+                                    const isActive = srvid === id
+                                    const iconUrl = info?.server.icon?.trim()
+                                    const title = info?.server.srvName?.trim() || `GDPS ${id}`
+                                    const stats = info
+                                        ? `${info.server.userCount ?? 0} игроков • ${info.server.levelCount ?? 0} уровней`
+                                        : "Загрузка информации..."
+
                                     return (
-                                        <div
-                                            key={s.server.srvid}
+                                        <Card
+                                            key={id}
                                             className={clsx(
-                                                "flex items-center gap-2 rounded-xl border-1 border-white border-opacity-25 cursor-pointer p-2",
-                                                srvid === s.server.srvid && "bg-white bg-opacity-25"
+                                                "mx-3 cursor-pointer border border-white/10 bg-white/5 transition-colors duration-150",
+                                                "hover:bg-white/10 hover:border-white/20",
+                                                isActive && "border-white/50 bg-white/20 shadow-lg"
                                             )}
-                                            onClick={() => setSrvid(s.server.srvid)}
+                                            onClick={() => setSrvid(id)}
                                         >
-                                            <img src={s.server.icon} className="aspect-square w-16 rounded-xl"/>
-                                            <div className="">
-                                                <p className="text ">{s.server.srvName}</p>
-                                                <p className="text-xs text-slate-200">{s.server.srvid}</p>
-                                            </div>
-                                        </div>
+                                            <CardContent className="flex items-center gap-3 p-3">
+                                                {iconUrl ? (
+                                                    <img
+                                                        src={iconUrl}
+                                                        alt={title}
+                                                        loading="lazy"
+                                                        className="h-16 w-16 rounded-xl object-cover shadow-sm"
+                                                    />
+                                                ) : (
+                                                    <div className="flex h-16 w-16 items-center justify-center rounded-xl bg-white/10 text-lg font-semibold text-white/80 shadow-inner">
+                                                        {id.slice(0, 2).toUpperCase()}
+                                                    </div>
+                                                )}
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="truncate text-sm font-medium text-white/90">{title}</p>
+                                                    <p className="truncate text-xs text-slate-300">{id}</p>
+                                                    <p className="mt-1 text-xs text-slate-400">{stats}</p>
+                                                </div>
+                                            </CardContent>
+                                        </Card>
                                     )
                                 })}
                                 <DialogTrigger asChild>
-                                    <Button onClick={() => setSrvidToInstall("")}>
+                                    <Button onClick={() => setSrvidToInstall("")} className="mx-3">
                                         <FontAwesomeIcon icon={faPlusCircle}/> Добавить
                                     </Button>
                                 </DialogTrigger>
@@ -207,6 +280,15 @@ function App() {
                                         const v = await PatchGDPS(`https://gdps.rigby.host/${srv.server.srvid}/database/`)
                                         setPatchResult(v)
                                         alert("GDPS патчинг завершен!\n" + v)
+
+                                        try {
+                                            const refreshed = await ListServers()
+                                            if (refreshed?.length) {
+                                                setServerList(refreshed)
+                                            }
+                                        } catch (refreshErr) {
+                                            console.error("Failed to refresh server list", refreshErr)
+                                        }
                                     } catch (err: any) {
                                         setPatchResult("Error: " + err.toString())
                                         alert("Ошибка при патчинге!\n" + err.toString())
