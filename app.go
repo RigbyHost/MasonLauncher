@@ -29,8 +29,8 @@ type App struct {
 }
 
 const (
-	macGeometryDashURL     = "https://cdn.rigby.host/GD/Geometry%20Dash.app"
-	windowsGeometryDashURL = "https://cdn.rigby.host/GD/Geometry%20Dash.zip"
+	macGeometryDashURL     = "https://cdn.rigby.host/GeometryDash.app"
+	windowsGeometryDashURL = "https://cdn.rigby.host/GeometryDash.zip"
 )
 
 var (
@@ -97,11 +97,28 @@ func (a *App) Read() string {
 
 // StartGDPS launches Geometry Dash with specified GDPS
 func (a *App) StartGDPS(srvid, srvname string) error {
+	normalized := extractServerID(srvid)
+	if normalized == "" {
+		normalized = normalizeServerID(srvid)
+	}
+
+	if normalized != "" {
+		if patchedLocation, err := findPatchedGDPSLocation(normalized); err == nil {
+			return launchGeometryDash(patchedLocation)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			fmt.Printf("failed to locate patched build for %s: %v\n", normalized, err)
+		}
+	}
+
 	location, attempts, err := findGeometryDashLocation()
 	if err != nil {
 		return fmt.Errorf("failed to locate Geometry Dash: %w (searched: %s)", err, formatSearchPaths(attempts))
 	}
 
+	return launchGeometryDash(location)
+}
+
+func launchGeometryDash(location geometryDashLocation) error {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":
@@ -133,18 +150,54 @@ func (a *App) PatchGDPS(gdpsURL string) (string, error) {
 		return "", fmt.Errorf("URLs must have the same length! Original: %d, New: %d", len(originalURL), len(gdpsURL))
 	}
 
-	location, attempts, err := findGeometryDashLocation()
+	baseLocation, attempts, err := findGeometryDashLocation()
 	if err != nil {
 		return "", fmt.Errorf("Geometry Dash not found! Tried paths: %s", formatSearchPaths(attempts))
 	}
 
-	gdPath := location.Binary
+	srvid := extractServerID(gdpsURL)
+	folderName := srvid
+	if folderName == "" {
+		folderName = sanitizeFolderName(gdpsURL)
+	}
+	if folderName == "" {
+		folderName = "default"
+	}
+
+	patchedLocation, targetRoot, err := preparePatchedGeometryDash(baseLocation, folderName)
+	if err != nil {
+		return "", fmt.Errorf("failed to prepare patched build: %w", err)
+	}
+
+	gdPath := patchedLocation.Binary
 	displayPath := gdPath
 	if abs, err := filepath.Abs(gdPath); err == nil {
 		displayPath = abs
 	}
 
-	result := fmt.Sprintf("Found Geometry Dash at: %s\n", displayPath)
+	result := ""
+	if baseDisplay, err := filepath.Abs(baseLocation.Binary); err == nil {
+		result += fmt.Sprintf("Base Geometry Dash located at: %s\n", baseDisplay)
+	} else {
+		result += fmt.Sprintf("Base Geometry Dash located at: %s\n", baseLocation.Binary)
+	}
+	if baseLocation.Bundle != "" {
+		if bundleAbs, err := filepath.Abs(baseLocation.Bundle); err == nil {
+			result += fmt.Sprintf("Base bundle: %s\n", bundleAbs)
+		} else {
+			result += fmt.Sprintf("Base bundle: %s\n", baseLocation.Bundle)
+		}
+	}
+
+	if targetRoot != "" {
+		if targetAbs, err := filepath.Abs(targetRoot); err == nil {
+			result += fmt.Sprintf("Prepared patched build under: %s\n", targetAbs)
+		} else {
+			result += fmt.Sprintf("Prepared patched build under: %s\n", targetRoot)
+		}
+	}
+
+	result += fmt.Sprintf("Patched binary: %s\n", displayPath)
 
 	// Generate hex versions
 	originalBytes := []byte(originalURL)
@@ -223,8 +276,8 @@ func (a *App) PatchGDPS(gdpsURL string) (string, error) {
 	}
 
 	// Code signing
-	if runtime.GOOS == "darwin" && location.Bundle != "" {
-		result += a.resignApp(location.Bundle)
+	if runtime.GOOS == "darwin" && patchedLocation.Bundle != "" {
+		result += a.resignApp(patchedLocation.Bundle)
 	}
 
 	result += "Patching complete!\n"
@@ -982,4 +1035,297 @@ func formatSearchPaths(paths []string) string {
 		}
 	}
 	return strings.Join(formatted, ", ")
+}
+
+func rigbyGDPSRoot() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		if err != nil {
+			return "", fmt.Errorf("failed to determine user home directory: %w", err)
+		}
+		return "", fmt.Errorf("failed to determine user home directory")
+	}
+
+	dir := filepath.Join(home, ".rigby", "gdpses")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", fmt.Errorf("failed to create GDPS directory: %w", err)
+	}
+	return dir, nil
+}
+
+func sanitizeFolderName(value string) string {
+	if value == "" {
+		return ""
+	}
+	sanitized := strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z':
+			return r
+		case r >= 'A' && r <= 'Z':
+			return r
+		case r >= '0' && r <= '9':
+			return r
+		case r == '-' || r == '_':
+			return r
+		default:
+			return '_'
+		}
+	}, value)
+
+	sanitized = strings.Trim(sanitized, "_")
+	if sanitized == "" {
+		return ""
+	}
+	if len(sanitized) > 32 {
+		sanitized = sanitized[:32]
+	}
+	return sanitized
+}
+
+func preparePatchedGeometryDash(base geometryDashLocation, folderName string) (geometryDashLocation, string, error) {
+	root, err := rigbyGDPSRoot()
+	if err != nil {
+		return geometryDashLocation{}, "", err
+	}
+
+	targetRoot := filepath.Join(root, folderName)
+	if err := os.RemoveAll(targetRoot); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return geometryDashLocation{}, "", fmt.Errorf("failed to reset target directory: %w", err)
+	}
+	if err := os.MkdirAll(targetRoot, 0o755); err != nil {
+		return geometryDashLocation{}, "", fmt.Errorf("failed to create target directory: %w", err)
+	}
+
+	if runtime.GOOS == "darwin" && base.Bundle != "" {
+		destBundle := filepath.Join(targetRoot, filepath.Base(base.Bundle))
+		if err := copyTree(base.Bundle, destBundle); err != nil {
+			return geometryDashLocation{}, "", fmt.Errorf("failed to copy Geometry Dash bundle: %w", err)
+		}
+		destBinary := filepath.Join(destBundle, "Contents", "MacOS", filepath.Base(base.Binary))
+		if _, err := os.Stat(destBinary); err != nil {
+			return geometryDashLocation{}, "", fmt.Errorf("patched binary not found in bundle: %w", err)
+		}
+		return geometryDashLocation{Binary: destBinary, Bundle: destBundle}, targetRoot, nil
+	}
+
+	source := filepath.Dir(base.Binary)
+	if source == "" || source == "." {
+		source = base.Binary
+	}
+
+	info, err := os.Stat(source)
+	if err != nil {
+		return geometryDashLocation{}, "", fmt.Errorf("failed to inspect base install: %w", err)
+	}
+
+	if info.IsDir() {
+		if err := copyTree(source, targetRoot); err != nil {
+			return geometryDashLocation{}, "", fmt.Errorf("failed to copy Geometry Dash directory: %w", err)
+		}
+	} else {
+		destBinary := filepath.Join(targetRoot, filepath.Base(base.Binary))
+		if err := copyTree(source, destBinary); err != nil {
+			return geometryDashLocation{}, "", fmt.Errorf("failed to copy Geometry Dash binary: %w", err)
+		}
+		if runtime.GOOS == "darwin" {
+			if base.Bundle != "" {
+				return geometryDashLocation{Binary: destBinary, Bundle: base.Bundle}, targetRoot, nil
+			}
+			if bundle, findErr := findAppBundle(targetRoot); findErr == nil {
+				return geometryDashLocation{Binary: destBinary, Bundle: bundle}, targetRoot, nil
+			}
+		}
+		return geometryDashLocation{Binary: destBinary}, targetRoot, nil
+	}
+
+	destBinary := filepath.Join(targetRoot, filepath.Base(base.Binary))
+	if _, err := os.Stat(destBinary); err != nil {
+		if runtime.GOOS == "darwin" {
+			bundle, appErr := findAppBundle(targetRoot)
+			if appErr == nil {
+				candidate := filepath.Join(bundle, "Contents", "MacOS", filepath.Base(base.Binary))
+				if _, err := os.Stat(candidate); err == nil {
+					return geometryDashLocation{Binary: candidate, Bundle: bundle}, targetRoot, nil
+				}
+			}
+		}
+		return geometryDashLocation{}, "", fmt.Errorf("copied Geometry Dash binary not found: %w", err)
+	}
+
+	bundlePath := ""
+	if runtime.GOOS == "darwin" {
+		if base.Bundle != "" {
+			bundlePath = filepath.Join(targetRoot, filepath.Base(base.Bundle))
+		} else if found, err := findAppBundle(targetRoot); err == nil {
+			bundlePath = found
+		}
+	}
+
+	return geometryDashLocation{Binary: destBinary, Bundle: bundlePath}, targetRoot, nil
+}
+
+func findPatchedGDPSLocation(srvid string) (geometryDashLocation, error) {
+	root, err := rigbyGDPSRoot()
+	if err != nil {
+		return geometryDashLocation{}, err
+	}
+
+	baseDir := filepath.Join(root, srvid)
+	info, err := os.Stat(baseDir)
+	if err != nil {
+		return geometryDashLocation{}, err
+	}
+	if !info.IsDir() {
+		return geometryDashLocation{}, fmt.Errorf("patched path %s is not a directory", baseDir)
+	}
+
+	if runtime.GOOS == "darwin" {
+		bundle := filepath.Join(baseDir, "Geometry Dash.app")
+		if _, err := os.Stat(bundle); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				if found, findErr := findAppBundle(baseDir); findErr == nil {
+					bundle = found
+				} else {
+					return geometryDashLocation{}, findErr
+				}
+			} else {
+				return geometryDashLocation{}, err
+			}
+		}
+
+		binary := filepath.Join(bundle, "Contents", "MacOS", "Geometry Dash")
+		if fileInfo, err := os.Stat(binary); err != nil || fileInfo.IsDir() {
+			macDir := filepath.Join(bundle, "Contents", "MacOS")
+			entries, dirErr := os.ReadDir(macDir)
+			if dirErr != nil {
+				return geometryDashLocation{}, fmt.Errorf("failed to inspect macOS binary directory: %w", dirErr)
+			}
+			foundBinary := ""
+			for _, entry := range entries {
+				if entry.Type().IsRegular() {
+					foundBinary = filepath.Join(macDir, entry.Name())
+					break
+				}
+			}
+			if foundBinary == "" {
+				return geometryDashLocation{}, fmt.Errorf("patched macOS binary not found in %s", macDir)
+			}
+			binary = foundBinary
+		}
+
+		return geometryDashLocation{Binary: binary, Bundle: bundle}, nil
+	}
+
+	binary, err := findFirstFileWithNames(baseDir, []string{"GeometryDash.exe", "Geometry Dash.exe"})
+	if err != nil {
+		return geometryDashLocation{}, err
+	}
+	return geometryDashLocation{Binary: binary}, nil
+}
+
+func findAppBundle(root string) (string, error) {
+	var bundle string
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if !d.IsDir() {
+			return nil
+		}
+		if strings.HasSuffix(d.Name(), ".app") {
+			bundle = path
+			return errWalkFound
+		}
+		return nil
+	})
+
+	if err != nil && !errors.Is(err, errWalkFound) {
+		return "", err
+	}
+	if bundle == "" {
+		return "", os.ErrNotExist
+	}
+	return bundle, nil
+}
+
+func copyTree(src, dest string) error {
+	info, err := os.Lstat(src)
+	if err != nil {
+		return err
+	}
+
+	if info.Mode()&os.ModeSymlink != 0 {
+		target, err := os.Readlink(src)
+		if err != nil {
+			return err
+		}
+		if err := os.Symlink(target, dest); err != nil {
+			linked := target
+			if !filepath.IsAbs(linked) {
+				linked = filepath.Join(filepath.Dir(src), linked)
+			}
+			if linkedInfo, statErr := os.Lstat(linked); statErr == nil {
+				if linkedInfo.IsDir() {
+					return copyTree(linked, dest)
+				}
+				return copyFile(linked, dest, linkedInfo.Mode())
+			}
+			return err
+		}
+		return nil
+	}
+
+	if info.IsDir() {
+		perm := info.Mode().Perm()
+		if perm == 0 {
+			perm = 0o755
+		}
+		if err := os.MkdirAll(dest, perm); err != nil {
+			return err
+		}
+		entries, err := os.ReadDir(src)
+		if err != nil {
+			return err
+		}
+		for _, entry := range entries {
+			if err := copyTree(filepath.Join(src, entry.Name()), filepath.Join(dest, entry.Name())); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	perm := info.Mode()
+	if perm == 0 {
+		perm = 0o644
+	}
+	return copyFile(src, dest, perm)
+}
+
+func copyFile(src, dest string, mode fs.FileMode) error {
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return err
+	}
+
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+
+	if mode == 0 {
+		mode = 0o644
+	}
+
+	out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+
+	if _, err := io.Copy(out, in); err != nil {
+		return err
+	}
+
+	return nil
 }
