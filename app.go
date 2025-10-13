@@ -643,19 +643,19 @@ func darwinGeometryDashCandidates() []string {
 	}
 
 	paths = append(paths,
-		"Geometry Dash.app/Contents/MacOS/Geometry Dash",
-		"./Geometry Dash.app/Contents/MacOS/Geometry Dash",
+		"GeometryDash.app/Contents/MacOS/Geometry Dash",
+		"./GeometryDash.app/Contents/MacOS/Geometry Dash",
 	)
 
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
 		paths = append(paths,
-			filepath.Join(home, "Applications", "Geometry Dash.app", "Contents", "MacOS", "Geometry Dash"),
-			filepath.Join(home, "Library", "Application Support", "Steam", "steamapps", "common", "Geometry Dash", "Geometry Dash.app", "Contents", "MacOS", "Geometry Dash"),
+			filepath.Join(home, "Applications", "GeometryDash.app", "Contents", "MacOS", "Geometry Dash"),
+			filepath.Join(home, "Library", "Application Support", "Steam", "steamapps", "common", "Geometry Dash", "GeometryDash.app", "Contents", "MacOS", "Geometry Dash"),
 		)
 	}
 
 	paths = append(paths,
-		filepath.Join("/Applications", "Geometry Dash.app", "Contents", "MacOS", "Geometry Dash"),
+		filepath.Join("/Applications", "GeometryDash.app", "Contents", "MacOS", "Geometry Dash"),
 	)
 
 	return paths
