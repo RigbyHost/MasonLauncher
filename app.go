@@ -29,7 +29,7 @@ type App struct {
 }
 
 const (
-	macGeometryDashURL     = "https://cdn.rigby.host/GeometryDash.app"
+	macGeometryDashURL     = "https://cdn.rigby.host/GeometryDash.app.zip"
 	windowsGeometryDashURL = "https://cdn.rigby.host/GeometryDash.zip"
 )
 
