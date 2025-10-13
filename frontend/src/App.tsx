@@ -172,7 +172,7 @@ function App() {
                 <div className="flex h-screen">
                     <Sidebar>
                         <SidebarContent>
-                            <p className="mx-auto text-gray-300 text-sm mt-[10vh]">Установленные серверы</p>
+                            <p className="mx-auto text-gray-300 text-sm mt-[10vh] font-bold">Установленные серверы</p>
                             <div className="flex flex-col gap-4 overflow-y-scroll no-scrollbar">
                                 {serverList.length === 0 && (
                                     <p className="text-center text-sm text-slate-300 py-6">Нет установленных серверов</p>
