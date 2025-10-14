@@ -18,8 +18,7 @@ jobs:
     env:
       GO_VERSION: '1.25.3'
       BUN_VERSION: 'latest'
-      # Если фронтенд в подкаталоге — поменяй путь:
-      FRONTEND_DIR: '.'
+      FRONTEND_DIR: 'frontend'
 
     steps:
       - name: Checkout
@@ -30,6 +29,11 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
+
+      # гарантированно добавляем GOPATH/bin в PATH (для wails)
+      - name: Add GOPATH/bin to PATH
+        shell: bash
+        run: echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -53,12 +57,13 @@ jobs:
         working-directory: ${{ env.FRONTEND_DIR }}
         run: bun install --ci
 
-      # Если требуется отдельный билд фронта — раскомментируй:
+      # Если тебе нужен отдельный сбор фронта через bun:
       # - name: Bun build (frontend)
       #   working-directory: ${{ env.FRONTEND_DIR }}
       #   run: bun run build
 
       - name: Build app (Wails)
+        shell: bash
         run: wails build -clean -verbose
 
       - name: Upload artifacts
