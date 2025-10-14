@@ -142,7 +142,7 @@ function App() {
             setSrv(data)
             setSrvid(id)
 
-            const v = await PatchGDPS(`https://gdps.rigby.host/0001/db////`)
+            const v = await PatchGDPS(`https://gdps.rigby.host/${id}/db////`)
             setPatchResult(v)
             alert("GDPS патчинг завершен!\n" + v)
 
