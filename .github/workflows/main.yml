@@ -64,7 +64,7 @@ jobs:
 
       - name: Build app (Wails)
         shell: bash
-        run: wails build -clean -verbose
+        run: wails build
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
