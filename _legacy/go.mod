@@ -1,6 +1,6 @@
 module GhostPatcher
 
-go 1.23.5
+go 1.24.0
 
 require (
 	fyne.io/fyne/v2 v2.5.5-0.20250203085037-5ebf631ea3f5
@@ -9,7 +9,7 @@ require (
 	github.com/m41denx/particle-engine v0.10.4-beta.0.20250126104032-8ada723c4714
 	github.com/minio/selfupdate v0.6.0
 	github.com/pbnjay/memory v0.0.0-20210728143218-7b4eea64cf58
-	golang.org/x/sys v0.29.0
+	golang.org/x/sys v0.38.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
@@ -61,11 +61,11 @@ require (
 	github.com/stretchr/testify v1.10.0 // indirect
 	github.com/yuin/goldmark v1.7.8 // indirect
 	go.etcd.io/bbolt v1.3.11 // indirect
-	golang.org/x/crypto v0.32.0 // indirect
+	golang.org/x/crypto v0.45.0 // indirect
 	golang.org/x/image v0.23.0 // indirect
 	golang.org/x/mobile v0.0.0-20250106192035-c31d5b91ecc3 // indirect
-	golang.org/x/net v0.34.0 // indirect
-	golang.org/x/sync v0.10.0 // indirect
-	golang.org/x/term v0.28.0 // indirect
-	golang.org/x/text v0.21.0 // indirect
+	golang.org/x/net v0.47.0 // indirect
+	golang.org/x/sync v0.18.0 // indirect
+	golang.org/x/term v0.37.0 // indirect
+	golang.org/x/text v0.31.0 // indirect
 )
