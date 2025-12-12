@@ -2,7 +2,7 @@ import axios from "axios";
 import { env } from "process";
 import {useEffect, useRef} from "react";
 
-const API_URL = import.meta.env.VITE_API_URL as string | undefined;
+const API_URL = "https://api.rigby.host/";
 const api = axios.create({
   baseURL: API_URL
 });
@@ -12,7 +12,7 @@ export const gdps_top = async (page = 0) => {
     return data
 }
 export const gdps_get = async (srvid: string): Promise<GDPS | null> => {
-    const {data} = await api.get<GDPS>(`gdps/${srvid}/fetch`)
+    const {data} = await api.get<GDPS>(`rpc/gdps/${srvid}/fetch`)
     return data.server.srvid ? data: null
 }
 
