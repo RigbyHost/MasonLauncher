@@ -1,8 +1,0 @@
-Website = "https://fruitspace.one"
-
-[Details]
-  Icon = "geometrydash.ico"
-  Name = "GhostLauncher"
-  ID = "one.fruitspace.ghostlauncher"
-  Version = "0.9"
-  Build = 59
